@@ -32,7 +32,7 @@ import {
   LogOut,
   Menu,
   Newspaper,
-  ShoppingBag,
+  Play,
   Shirt,
   UserRound,
   Users,
@@ -46,6 +46,8 @@ import { useContructUrl } from "@/hooks/use-construct-url";
 import type { PublishedHomeSlide } from "@/app/data/user/home-slides";
 import type { UpcomingHomeEvent } from "@/app/data/user/home-events";
 import type { PublishedHomeNewsItem } from "@/app/data/user/home-news";
+import type { HomeSermon } from "@/app/data/user/home-sermon";
+import { getYoutubeThumbnail } from "@/lib/youtube";
 import { HeroCarouselSkeleton } from "./HeroCarouselSkeleton";
 import { PublicNavbar } from "./PublicNavbar";
 
@@ -58,6 +60,7 @@ type HomeClientProps = {
   slides?: PublishedHomeSlide[] | null;
   events?: UpcomingHomeEvent[] | null;
   news?: PublishedHomeNewsItem[] | null;
+  sermon?: HomeSermon | null;
 };
 
 const SLIDE_GRADIENTS: Record<string, string> = {
@@ -71,7 +74,7 @@ const SLIDE_GRADIENTS: Record<string, string> = {
 /* Entries line up by index with the arrays in the dictionaries above.  */
 /* ================================================================== */
 
-const NAV_HREFS = ["#events", "#news", "#departments", "#shop", "#donate"];
+const NAV_HREFS = ["#events", "#news", "#connect", "#shop", "#donate"];
 
 // `image` must start with "/" (files live in /public). `position` picks the
 // part of the photo that stays visible when it gets cropped.
@@ -99,27 +102,41 @@ const SLIDES = [
   },
 ];
 
-const EXPERIENCES = [
-  { icon: CalendarDays, href: "#events" },
-  { icon: Newspaper, href: "#news" },
-  { icon: Users, href: "#departments" },
-  { icon: ShoppingBag, href: "#shop" },
+// lines up by index with t.programs
+const PROGRAMS = [
+  { icon: CalendarDays },
+  { icon: Users },
+  { icon: UserRound },
+  { icon: HandHeart },
 ];
 
 const EVENT_GRADIENTS = [
-  "from-[#1555bf] to-[#172b4d]",
+  "from-[#1d4ed8] to-[#172b4d]",
   "from-[#172b4d] to-black",
   "from-[#4f83d1] to-[#172b4d]",
-  "from-[#d6a84b] to-[#172b4d]",
+  "from-[#1d4ed8] to-black",
 ];
 
-const DEPT_STYLES = [
-  { bg: "bg-[#1555bf]", text: "text-white", wide: false },
-  { bg: "bg-[#172b4d]", text: "text-white", wide: false },
-  { bg: "bg-[#4f83d1]", text: "text-white", wide: false },
-  { bg: "bg-[#d6a84b]", text: "text-[#172b4d]", wide: false },
-  { bg: "bg-neutral-800", text: "text-white", wide: true },
-];
+const EVENT_CATEGORY_LABELS: Record<Lang, Record<string, string>> = {
+  en: {
+    WORSHIP: "Worship",
+    CONFERENCE: "Conference",
+    YOUTH: "Youth",
+    OUTREACH: "Outreach",
+    PRAYER: "Prayer",
+    COMMUNITY: "Community",
+    OTHER: "Event",
+  },
+  am: {
+    WORSHIP: "አምልኮ",
+    CONFERENCE: "ጉባኤ",
+    YOUTH: "ወጣቶች",
+    OUTREACH: "የማኅበረሰብ አገልግሎት",
+    PRAYER: "ጸሎት",
+    COMMUNITY: "ማኅበረሰብ",
+    OTHER: "ዝግጅት",
+  },
+};
 
 const PRODUCT_META = [
   { price: 650, icon: BookOpen },
@@ -127,8 +144,6 @@ const PRODUCT_META = [
   { price: 450, icon: Shirt },
   { price: 250, icon: Coffee },
 ];
-
-const DONATION_AMOUNTS = [100, 500, 1000, 5000];
 
 /* ------------------------------ pieces ------------------------------ */
 
@@ -144,30 +159,6 @@ function SectionHeading({
       <h2 className="text-3xl font-bold sm:text-4xl">{title}</h2>
       {subtitle && <p className="mt-4 text-muted-foreground">{subtitle}</p>}
     </div>
-  );
-}
-
-function PillLink({
-  href,
-  children,
-  onDark = true,
-}: {
-  href: string;
-  children: string;
-  onDark?: boolean;
-}) {
-  return (
-    <Link
-      href={href}
-      className={cn(
-        "inline-flex h-9 items-center rounded-lg px-4 text-sm font-semibold transition",
-        onDark
-          ? "bg-white/20 text-inherit hover:bg-white/30"
-          : "bg-foreground/10 hover:bg-foreground/20",
-      )}
-    >
-      {children}
-    </Link>
   );
 }
 
@@ -224,6 +215,7 @@ export default function HomeClient({
   slides,
   events,
   news,
+  sermon,
 }: HomeClientProps) {
   const router = useRouter();
   const [loggingOut, setLoggingOut] = useState(false);
@@ -294,9 +286,6 @@ export default function HomeClient({
   const scroller = useRef<HTMLDivElement>(null);
   const [dot, setDot] = useState(0);
 
-  // donation amount
-  const [amount, setAmount] = useState(500);
-
   // restore the saved language after mount (avoids a hydration mismatch)
   useEffect(() => {
     const saved = localStorage.getItem("lang");
@@ -309,8 +298,7 @@ export default function HomeClient({
     document.documentElement.lang = lang;
   }, [lang]);
 
-  const switchLang = () => {
-    const next: Lang = lang === "en" ? "am" : "en";
+  const switchLang = (next: Lang) => {
     setLang(next);
     localStorage.setItem("lang", next);
   };
@@ -430,7 +418,27 @@ export default function HomeClient({
                   }
                 />
               )}
+              {/* legibility scrim, kept under the glow layers */}
               <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
+              {/* soft blue glow blend, for a modern "blendy" hero */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-40 -right-32 size-[700px] rounded-full"
+                style={{
+                  background:
+                    "radial-gradient(circle, rgba(96,165,250,0.55) 0%, rgba(29,78,216,0.25) 45%, rgba(29,78,216,0) 72%)",
+                  mixBlendMode: "screen",
+                }}
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -bottom-48 -left-32 size-[640px] rounded-full"
+                style={{
+                  background:
+                    "radial-gradient(circle, rgba(29,78,216,0.5) 0%, rgba(29,78,216,0) 70%)",
+                  mixBlendMode: "screen",
+                }}
+              />
 
               {currentActive > 0 && (
                 <button
@@ -453,10 +461,10 @@ export default function HomeClient({
 
               <div className="absolute inset-x-0 bottom-0 mx-auto flex max-w-5xl flex-col gap-5 p-6 pb-8 sm:flex-row sm:items-end sm:justify-between sm:p-10">
                 <div>
-                  <h1 className="text-2xl font-bold sm:text-3xl">
+                  <h1 className="text-3xl font-bold tracking-tight sm:text-5xl">
                     {slideTitle}
                   </h1>
-                  <p className="mt-1 text-sm text-white/90">
+                  <p className="mt-2 max-w-md text-sm text-white/90 sm:text-base">
                     {slideSubtitle}
                   </p>
                 </div>
@@ -501,190 +509,139 @@ export default function HomeClient({
           </section>
         )}
 
-        {/* ===================== Find your place ===================== */}
-        <section id="connect" className="mx-auto max-w-7xl px-4 py-20 sm:px-8">
-          <SectionHeading title={t.find.title} subtitle={t.find.subtitle} />
+        {/* ======================= This week ======================= */}
+        <div className="border-b border-border/60 bg-foreground/5 backdrop-blur">
+          <div className="mx-auto flex max-w-[1700px] flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs font-semibold tracking-wide uppercase sm:px-8">
+            <span className="text-muted-foreground">{t.thisWeek.label}</span>
+            <a
+              href="#about"
+              className="text-foreground transition hover:text-primary"
+            >
+              {t.thisWeek.directions} →
+            </a>
+          </div>
+        </div>
 
-          <div className="mt-14 grid sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-border">
-            {EXPERIENCES.map(({ icon: Icon, href }, i) => {
-              const x = t.experiences[i];
+        {/* ===================== Our programs ===================== */}
+        <section id="connect" className="mx-auto max-w-7xl px-4 py-20 sm:px-8">
+          <SectionHeading
+            title={t.programsSection.title}
+            subtitle={t.programsSection.subtitle}
+          />
+
+          <div className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {PROGRAMS.map(({ icon: Icon }, i) => {
+              const p = t.programs[i];
               return (
                 <div
-                  key={href}
-                  className="flex min-h-[280px] flex-col justify-between p-6"
+                  key={p.title}
+                  className="flex flex-col gap-3 rounded-2xl border border-border/60 bg-card p-6 text-card-foreground transition hover:-translate-y-0.5 hover:shadow-lg"
                 >
-                  <div>
-                    <Icon className="size-6 text-brand" />
-                    <h3 className="mt-6 text-lg font-semibold">{x.title}</h3>
-                    <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-                      {x.text}
-                    </p>
-                  </div>
-                  <Link
-                    href={href}
-                    className="mt-8 flex items-center justify-between text-sm font-semibold hover:text-brand"
-                  >
-                    {x.cta}
-                    <ChevronRight className="size-4" />
-                  </Link>
+                  <Icon className="size-6 text-brand" />
+                  <h3 className="text-base font-semibold">{p.title}</h3>
+                  <span className="inline-flex w-fit items-center rounded-full bg-accent px-2.5 py-1 text-xs font-semibold text-accent-foreground">
+                    {p.time}
+                  </span>
+                  <p className="text-sm leading-relaxed text-muted-foreground">
+                    {p.location} — {p.description}
+                  </p>
                 </div>
               );
             })}
           </div>
         </section>
 
-        {/* ========================== Events ========================== */}
-        <section id="events" className="bg-muted/40 py-20">
-          <SectionHeading
-            title={t.eventsSection.title}
-            subtitle={t.eventsSection.subtitle}
-          />
+        {/* ======================== Latest sermon ======================== */}
+        {(() => {
+          const thumbnailUrl = sermon
+            ? getYoutubeThumbnail(sermon.videoUrl)
+            : null;
+          const sermonTitle = sermon
+            ? lang === "am" && sermon.titleAm
+              ? sermon.titleAm
+              : sermon.titleEn
+            : t.sermonSection.title;
+          const sermonMeta = sermon
+            ? [sermon.preacher, sermon.scripture].filter(Boolean).join(" · ")
+            : t.sermonSection.meta;
 
-          {isEventsLoading ? (
-            <div className="relative mx-auto mt-12 max-w-[1700px]">
-              <div className="flex gap-5 overflow-hidden px-4 pb-2 sm:px-8">
-                {Array.from({ length: 3 }).map((_, i) => (
-                  <div
-                    key={i}
-                    className="w-[88%] shrink-0 sm:w-[55%] lg:w-[42%]"
-                  >
-                    <div className="aspect-[16/9] w-full rounded-xl bg-muted animate-pulse" />
-                    <div className="mt-3 h-5 w-3/4 rounded bg-muted animate-pulse" />
-                    <div className="mt-2 h-4 w-1/2 rounded bg-muted/60 animate-pulse" />
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : eventCount === 0 ? (
-            <div className="mx-auto mt-12 max-w-md rounded-2xl border border-dashed border-border bg-card/60 p-8 text-center sm:p-12">
-              <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                <CalendarX className="size-7" />
-              </div>
-              <h3 className="mt-4 text-lg font-semibold">
-                {t.eventsSection.noEvents}
-              </h3>
-              <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                {t.eventsSection.noEventsSubtitle}
-              </p>
-            </div>
-          ) : (
-            <div className="relative mx-auto mt-12 max-w-[1700px]">
-              <div
-                ref={scroller}
-                onScroll={onScrollCards}
-                className="flex snap-x snap-mandatory gap-5 overflow-x-auto px-4 pb-2 [scrollbar-width:none] sm:px-8 [&::-webkit-scrollbar]:hidden"
-              >
-                {eventList.map((e, i) => {
-                  const title =
-                    lang === "am" && e.titleAm ? e.titleAm : e.titleEn;
-                  const formattedDate = formatEventDate(e.startDate, lang);
-                  const imageUrl = e.image ? useContructUrl(e.image) : null;
-
-                  return (
-                    <article
-                      key={e.id}
-                      className="w-[88%] shrink-0 snap-center sm:w-[55%] lg:w-[42%]"
-                    >
-                      <div
-                        className={cn(
-                          "relative flex aspect-[16/9] overflow-hidden rounded-xl bg-gradient-to-br text-white",
-                          !imageUrl &&
-                            EVENT_GRADIENTS[i % EVENT_GRADIENTS.length],
-                        )}
-                      >
-                        {imageUrl ? (
-                          <img
-                            src={imageUrl}
-                            alt={title}
-                            loading="lazy"
-                            className="size-full object-cover transition duration-500 hover:scale-105"
-                          />
-                        ) : (
-                          <div className="flex size-full items-end p-6">
-                            <span className="text-2xl font-extrabold tracking-tight uppercase">
-                              {title}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Format: Title first, under it day, date, time */}
-                      <h3 className="mt-3 text-lg font-semibold leading-tight line-clamp-1">
-                        {title}
-                      </h3>
-                      <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
-                        <CalendarDays className="size-3.5 shrink-0 text-brand" />
-                        <span>{formattedDate}</span>
-                      </p>
-                    </article>
-                  );
-                })}
-              </div>
-
-              {eventCount > 1 && (
-                <>
-                  <button
-                    aria-label={t.ui.prevEvents}
-                    onClick={() => scrollCards(-1)}
-                    className="absolute top-[35%] left-6 hidden size-11 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80 sm:flex"
-                  >
-                    <ChevronLeft className="size-5" />
-                  </button>
-                  <button
-                    aria-label={t.ui.nextEvents}
-                    onClick={() => scrollCards(1)}
-                    className="absolute top-[35%] right-6 hidden size-11 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80 sm:flex"
-                  >
-                    <ChevronRight className="size-5" />
-                  </button>
-                </>
-              )}
-
-              {eventCount > 1 && (
-                <div className="mt-6 flex justify-center gap-2">
-                  {eventList.map((_, i) => (
-                    <span
-                      key={i}
-                      className={cn(
-                        "h-2 rounded-full transition-all",
-                        i === dot ? "w-4 bg-foreground" : "w-2 bg-foreground/30",
-                      )}
+          return (
+            <section className="border-y border-border/60 bg-muted/30 px-4 py-16 sm:px-8">
+              <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-10">
+                <Link
+                  href={sermon?.videoUrl ?? "#"}
+                  target={sermon ? "_blank" : undefined}
+                  rel={sermon ? "noreferrer" : undefined}
+                  className="group relative aspect-video min-w-[280px] flex-1 basis-[480px] overflow-hidden rounded-2xl bg-[#0F1B2E]"
+                >
+                  {thumbnailUrl && (
+                    <img
+                      src={thumbnailUrl}
+                      alt={sermonTitle}
+                      loading="lazy"
+                      className="absolute inset-0 size-full object-cover transition duration-500 group-hover:scale-105"
                     />
-                  ))}
+                  )}
+                  <div className="absolute inset-0 bg-black/20 transition group-hover:bg-black/30" />
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <span className="flex size-16 items-center justify-center rounded-full bg-white">
+                      <Play className="size-5 fill-[#0F1B2E] text-[#0F1B2E]" />
+                    </span>
+                  </div>
+                </Link>
+                <div className="min-w-[280px] flex-1 basis-[380px]">
+                  <span className="inline-flex items-center rounded-full bg-accent px-2.5 py-1 text-xs font-semibold text-accent-foreground">
+                    {t.sermonSection.tag}
+                  </span>
+                  <h2 className="mt-4 text-2xl font-bold sm:text-3xl">
+                    {sermonTitle}
+                  </h2>
+                  {sermonMeta && (
+                    <p className="mt-2 text-sm text-muted-foreground">
+                      {sermonMeta}
+                    </p>
+                  )}
+                  <Link
+                    href="/sermons"
+                    className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold hover:text-brand"
+                  >
+                    {t.sermonSection.viewAll}
+                    <ChevronRight className="size-4" />
+                  </Link>
                 </div>
-              )}
-            </div>
-          )}
-        </section>
+              </div>
+            </section>
+          );
+        })()}
 
-        {/* =========================== News =========================== */}
+        {/* =========================== Articles =========================== */}
         <section id="news" className="mx-auto max-w-7xl px-4 py-20 sm:px-8">
-          <SectionHeading
-            title={t.newsSection.title}
-            subtitle={t.newsSection.subtitle}
-          />
+          <div className="flex flex-wrap items-baseline justify-between gap-4">
+            <h2 className="text-2xl font-bold sm:text-3xl">
+              {t.newsSection.title}
+            </h2>
+            {newsCount > 0 && (
+              <Link
+                href="#news"
+                className="text-sm font-semibold hover:text-brand"
+              >
+                {t.newsSection.seeAll}
+              </Link>
+            )}
+          </div>
 
           {isNewsLoading ? (
-            <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-8 grid gap-6 md:grid-cols-3">
               {Array.from({ length: 3 }).map((_, i) => (
-                <div
-                  key={i}
-                  className="flex flex-col justify-between rounded-2xl border border-border/60 bg-card/60 p-6"
-                >
-                  <div>
-                    <div className="h-4 w-24 rounded bg-muted animate-pulse" />
-                    <div className="mt-4 h-6 w-5/6 rounded bg-muted animate-pulse" />
-                    <div className="mt-3 space-y-2">
-                      <div className="h-4 w-full rounded bg-muted/60 animate-pulse" />
-                      <div className="h-4 w-3/4 rounded bg-muted/60 animate-pulse" />
-                    </div>
-                  </div>
-                  <div className="mt-6 h-4 w-24 rounded bg-muted animate-pulse" />
+                <div key={i} className="flex flex-col gap-3">
+                  <div className="aspect-[4/3] w-full animate-pulse rounded-xl bg-muted" />
+                  <div className="h-4 w-20 rounded bg-muted animate-pulse" />
+                  <div className="h-5 w-5/6 rounded bg-muted animate-pulse" />
                 </div>
               ))}
             </div>
           ) : newsCount === 0 ? (
-            <div className="mx-auto mt-12 max-w-md rounded-2xl border border-dashed border-border bg-card/60 p-8 text-center sm:p-12">
+            <div className="mx-auto mt-10 max-w-md rounded-2xl border border-dashed border-border bg-card/60 p-8 text-center sm:p-12">
               <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-muted text-muted-foreground">
                 <Newspaper className="size-7" />
               </div>
@@ -696,45 +653,48 @@ export default function HomeClient({
               </p>
             </div>
           ) : (
-            <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {newsList.map((n) => {
+            <div className="mt-8 grid gap-6 md:grid-cols-3">
+              {newsList.slice(0, 3).map((n) => {
                 const title =
                   lang === "am" && n.titleAm ? n.titleAm : n.titleEn;
-                const excerpt =
-                  lang === "am" && n.excerptAm
-                    ? n.excerptAm
-                    : (n.excerptEn || n.contentEn);
                 const formattedDate = formatNewsDate(
                   n.publishedAt || n.createdAt,
                   lang,
                 );
+                const imageUrl = n.image ? useContructUrl(n.image) : null;
 
                 return (
-                  <article
-                    key={n.id}
-                    className="group flex flex-col justify-between rounded-2xl border border-border/60 bg-card p-6 text-card-foreground transition duration-300 hover:border-border hover:shadow-lg"
-                  >
-                    <div>
-                      <p className="text-xs font-semibold tracking-wider text-blue-500 uppercase">
-                        {formattedDate}
-                      </p>
-                      <h3 className="mt-3 text-xl font-bold leading-snug transition-colors group-hover:text-primary">
-                        <Link href={`/news/${n.slug}`}>{title}</Link>
-                      </h3>
-                      {excerpt && (
-                        <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground line-clamp-3">
-                          {excerpt}
-                        </p>
+                  <article key={n.id} className="group flex flex-col gap-3">
+                    <Link
+                      href={`/news/${n.slug}`}
+                      className="block aspect-[4/3] w-full overflow-hidden rounded-xl bg-muted"
+                    >
+                      {imageUrl && (
+                        <img
+                          src={imageUrl}
+                          alt={title}
+                          loading="lazy"
+                          className="size-full object-cover transition duration-500 group-hover:scale-105"
+                        />
                       )}
-                    </div>
-                    <div className="mt-6 pt-2">
+                    </Link>
+                    {n.category && (
+                      <span className="inline-flex w-fit items-center rounded-full bg-accent px-2.5 py-1 text-xs font-semibold text-accent-foreground">
+                        {n.category}
+                      </span>
+                    )}
+                    <h3 className="text-base font-semibold leading-snug">
                       <Link
                         href={`/news/${n.slug}`}
-                        className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground transition-colors hover:text-primary"
+                        className="transition-colors hover:text-primary"
                       >
-                        {t.ui.readMore} <ChevronRight className="size-4" />
+                        {title}
                       </Link>
-                    </div>
+                    </h3>
+                    <p className="text-xs text-muted-foreground">
+                      {n.author ? `${n.author} · ` : ""}
+                      {formattedDate}
+                    </p>
                   </article>
                 );
               })}
@@ -742,39 +702,145 @@ export default function HomeClient({
           )}
         </section>
 
-        {/* ======================== Departments ======================== */}
-        <section id="departments" className="bg-muted/40 px-4 py-20 sm:px-8">
-          <SectionHeading
-            title={t.deptSection.title}
-            subtitle={t.deptSection.subtitle}
-          />
-
-          <div className="mx-auto mt-12 grid max-w-7xl gap-4 sm:grid-cols-2">
-            {t.departments.map((d, i) => {
-              const s = DEPT_STYLES[i];
-              return (
-                <div
-                  key={i}
-                  className={cn(
-                    "flex min-h-[220px] flex-col justify-between rounded-xl p-6",
-                    s.bg,
-                    s.text,
-                    s.wide && "sm:col-span-2",
-                  )}
+        {/* ========================== Events ========================== */}
+        <section id="events" className="bg-[#0b1424] py-20 text-white">
+          <div className="mx-auto flex max-w-[1700px] flex-wrap items-end justify-between gap-6 px-4 sm:px-8">
+            <div>
+              <span className="inline-flex items-center rounded-full bg-white/10 px-3 py-1 text-xs font-semibold tracking-wide text-[#9fc1fa] uppercase">
+                {t.ui.whatsOn}
+              </span>
+              <h2 className="mt-4 text-3xl font-bold sm:text-4xl">
+                {t.eventsSection.title}
+              </h2>
+              <p className="mt-2 max-w-md text-sm text-white/70">
+                {t.eventsSection.subtitle}
+              </p>
+            </div>
+            {eventCount > 1 && (
+              <div className="hidden gap-2 sm:flex">
+                <button
+                  aria-label={t.ui.prevEvents}
+                  onClick={() => scrollCards(-1)}
+                  className="flex size-11 items-center justify-center rounded-full border border-white/20 bg-white/10 transition hover:bg-white/20"
                 >
-                  <div>
-                    <p className="text-sm opacity-80">{d.name}</p>
-                    <h3 className="mt-1 max-w-xl text-xl font-bold">
-                      {d.title}
-                    </h3>
-                  </div>
-                  <div>
-                    <PillLink href="#departments">{t.ui.learnMore}</PillLink>
-                  </div>
-                </div>
-              );
-            })}
+                  <ChevronLeft className="size-5" />
+                </button>
+                <button
+                  aria-label={t.ui.nextEvents}
+                  onClick={() => scrollCards(1)}
+                  className="flex size-11 items-center justify-center rounded-full border border-white/20 bg-white/10 transition hover:bg-white/20"
+                >
+                  <ChevronRight className="size-5" />
+                </button>
+              </div>
+            )}
           </div>
+
+          {isEventsLoading ? (
+            <div className="relative mx-auto mt-10 max-w-[1700px]">
+              <div className="flex gap-5 overflow-hidden px-4 pb-2 sm:px-8">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="w-[70%] shrink-0 sm:w-[38%] lg:w-[26%]"
+                  >
+                    <div className="aspect-[3/4] w-full rounded-2xl bg-white/10 animate-pulse" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : eventCount === 0 ? (
+            <div className="mx-auto mt-10 max-w-md rounded-2xl border border-dashed border-white/20 bg-white/5 p-8 text-center sm:p-12">
+              <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-white/10">
+                <CalendarX className="size-7" />
+              </div>
+              <h3 className="mt-4 text-lg font-semibold">
+                {t.eventsSection.noEvents}
+              </h3>
+              <p className="mt-2 text-sm text-white/70 leading-relaxed">
+                {t.eventsSection.noEventsSubtitle}
+              </p>
+            </div>
+          ) : (
+            <div className="relative mx-auto mt-10 max-w-[1700px]">
+              <div
+                ref={scroller}
+                onScroll={onScrollCards}
+                className="flex snap-x snap-mandatory gap-5 overflow-x-auto px-4 pb-2 [scrollbar-width:none] sm:px-8 [&::-webkit-scrollbar]:hidden"
+              >
+                {eventList.map((e, i) => {
+                  const title =
+                    lang === "am" && e.titleAm ? e.titleAm : e.titleEn;
+                  const location =
+                    lang === "am" && e.locationAm
+                      ? e.locationAm
+                      : e.locationEn;
+                  const formattedDate = formatEventDate(e.startDate, lang);
+                  const imageUrl = e.image ? useContructUrl(e.image) : null;
+                  const categoryLabel =
+                    EVENT_CATEGORY_LABELS[lang][e.category] ??
+                    EVENT_CATEGORY_LABELS[lang].OTHER;
+
+                  return (
+                    <article
+                      key={e.id}
+                      className="group relative w-[70%] shrink-0 snap-center overflow-hidden rounded-2xl sm:w-[38%] lg:w-[26%]"
+                    >
+                      <div
+                        className={cn(
+                          "relative aspect-[3/4] overflow-hidden rounded-2xl bg-gradient-to-br",
+                          !imageUrl &&
+                            EVENT_GRADIENTS[i % EVENT_GRADIENTS.length],
+                        )}
+                      >
+                        {imageUrl && (
+                          <img
+                            src={imageUrl}
+                            alt={title}
+                            loading="lazy"
+                            className="size-full object-cover transition duration-500 group-hover:scale-105"
+                          />
+                        )}
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/10 to-transparent" />
+
+                        <span className="absolute top-4 left-4 inline-flex items-center rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-semibold tracking-wide text-white uppercase backdrop-blur">
+                          {categoryLabel}
+                        </span>
+
+                        <div className="absolute inset-x-4 bottom-4">
+                          <p className="text-xs font-bold tracking-wide text-[#9fc1fa] uppercase">
+                            {formattedDate}
+                          </p>
+                          <h3 className="mt-1.5 text-lg font-semibold leading-tight text-white line-clamp-2">
+                            {title}
+                          </h3>
+                          {location && (
+                            <p className="mt-1 text-xs text-white/70">
+                              {location}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+
+              {eventCount > 1 && (
+                <div className="mt-8 flex justify-center gap-2">
+                  {eventList.map((_, i) => (
+                    <span
+                      key={i}
+                      className={cn(
+                        "h-1.5 rounded-full bg-white transition-all",
+                        i === dot ? "w-6 opacity-100" : "w-2.5 opacity-30",
+                      )}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </section>
 
         {/* ========================== Shop ========================== */}
@@ -817,49 +883,149 @@ export default function HomeClient({
           </div>
         </section> */}
 
-        {/* ========================= Donate ========================= */}
-        <section id="donate" className="px-4 pb-24 sm:px-8">
-          <div className="mx-auto max-w-5xl rounded-2xl bg-primary p-8 text-center text-primary-foreground sm:p-12">
-            <HandHeart className="mx-auto size-10" />
-            <h2 className="mt-4 text-3xl font-bold sm:text-4xl">
-              {t.donate.title}
-            </h2>
-            <p className="mx-auto mt-3 max-w-xl text-sm opacity-90">
-              {t.donate.text}
-            </p>
-
-            <div className="mt-8 flex flex-wrap justify-center gap-3">
-              {DONATION_AMOUNTS.map((a) => (
-                <button
-                  key={a}
-                  onClick={() => setAmount(a)}
-                  className={cn(
-                    "h-11 rounded-lg px-5 text-sm font-semibold transition",
-                    amount === a
-                      ? "bg-primary-foreground text-primary"
-                      : "bg-primary-foreground/15 hover:bg-primary-foreground/25",
-                  )}
-                >
-                  {a} {t.ui.currency}
-                </button>
-              ))}
+        {/* ===================== Building project / Give ===================== */}
+        <section id="donate" className="mx-auto max-w-7xl px-4 py-16 sm:px-8">
+          <div className="flex flex-wrap items-center gap-10 rounded-[20px] bg-accent p-8 sm:p-10">
+            <div className="min-w-[280px] flex-1 basis-[380px]">
+              <span className="inline-flex items-center rounded-full bg-card px-2.5 py-1 text-xs font-semibold text-primary">
+                {t.buildingSection.tag}
+              </span>
+              <h2 className="mt-4 text-2xl font-bold sm:text-3xl">
+                {t.buildingSection.title}
+              </h2>
+              <p className="mt-2.5 max-w-md text-sm leading-relaxed text-muted-foreground">
+                {t.buildingSection.text}
+              </p>
+              <p className="mt-2.5 max-w-md text-sm font-medium text-primary italic">
+                {t.buildingSection.verse}
+              </p>
+              <Link
+                href="/give"
+                className="mt-5 inline-flex h-11 items-center rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground transition hover:opacity-90"
+              >
+                {t.buildingSection.cta}
+              </Link>
             </div>
+            <div className="min-w-[260px] flex-1 basis-[300px]">
+              <div className="h-2.5 overflow-hidden rounded-full bg-primary/20">
+                <div
+                  className="h-full rounded-full bg-primary"
+                  style={{ width: `${t.buildingSection.percent}%` }}
+                />
+              </div>
+              <div className="mt-2.5 flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
+                <span>{t.buildingSection.raised}</span>
+                <span>{t.buildingSection.goal}</span>
+              </div>
+            </div>
+          </div>
+        </section>
 
-            <button
-              onClick={() => toast.info(t.ui.donateSoon(amount))}
-              className="mt-6 inline-flex h-12 items-center rounded-lg bg-primary-foreground px-10 text-sm font-bold text-primary transition hover:opacity-90"
+        {/* ======================== Newsletter ======================== */}
+        <section className="border-t border-border px-4 py-12 sm:px-8">
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-6">
+            <div>
+              <h3 className="text-lg font-semibold">{t.newsletter.title}</h3>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {t.newsletter.subtitle}
+              </p>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                toast.info(t.newsletter.comingSoon);
+              }}
+              className="flex flex-wrap gap-2"
             >
-              {t.ui.donateAmount(amount)}
-            </button>
+              <label htmlFor="newsletter-email" className="sr-only">
+                {t.newsletter.placeholder}
+              </label>
+              <input
+                id="newsletter-email"
+                type="email"
+                required
+                placeholder={t.newsletter.placeholder}
+                className="h-11 w-56 rounded-full border border-border bg-card px-4 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+              <Button type="submit" className="h-11 rounded-full px-6">
+                {t.newsletter.button}
+              </Button>
+            </form>
           </div>
         </section>
       </main>
 
-      <footer
-        id="about"
-        className="border-t border-border px-4 py-10 text-center text-sm text-muted-foreground"
-      >
-        {t.ui.footer(new Date().getFullYear())}
+      <footer id="about" className="border-t border-border bg-[#0b1424] text-white">
+        <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:grid-cols-2 sm:px-8 lg:grid-cols-4">
+          <div>
+            <span className="text-lg font-semibold">{t.brand}</span>
+            <p className="mt-3 max-w-sm text-sm text-white/70">
+              {t.footer.tagline}
+            </p>
+          </div>
+
+          <div>
+            <h4 className="text-xs font-semibold tracking-wide text-white/50 uppercase">
+              {t.footer.exploreLabel}
+            </h4>
+            <nav className="mt-4 flex flex-col gap-2.5 text-sm">
+              {navLinks.map((l) => (
+                <Link
+                  key={l.href}
+                  href={l.href}
+                  className="text-white/80 transition hover:text-white"
+                >
+                  {l.label}
+                </Link>
+              ))}
+            </nav>
+          </div>
+
+          <div>
+            <h4 className="text-xs font-semibold tracking-wide text-white/50 uppercase">
+              {t.footer.connectLabel}
+            </h4>
+            <nav className="mt-4 flex flex-col gap-2.5 text-sm">
+              <Link
+                href="/give"
+                className="text-white/80 transition hover:text-white"
+              >
+                {t.footer.give}
+              </Link>
+              {[t.footer.planVisit, t.footer.volunteer, t.footer.prayerRequest].map(
+                (label) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => toast.info(t.ui.comingSoon)}
+                    className="text-left text-white/80 transition hover:text-white"
+                  >
+                    {label}
+                  </button>
+                ),
+              )}
+            </nav>
+          </div>
+
+          <div>
+            <h4 className="text-xs font-semibold tracking-wide text-white/50 uppercase">
+              {t.footer.visitLabel}
+            </h4>
+            <p className="mt-4 text-sm leading-relaxed text-white/80">
+              {t.footer.address}
+              <br />
+              {t.footer.hours}
+              <br />
+              {t.footer.email}
+              <br />
+              {t.footer.phone}
+            </p>
+          </div>
+        </div>
+
+        <div className="border-t border-white/10 px-4 py-6 text-center text-sm text-white/50 sm:px-8">
+          {t.ui.footer(new Date().getFullYear())}
+        </div>
       </footer>
     </div>
   );

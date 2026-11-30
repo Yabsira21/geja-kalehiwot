@@ -28,6 +28,8 @@ export async function getUpcomingHomeEvents() {
         startDate: true,
         image: true,
         category: true,
+        locationEn: true,
+        locationAm: true,
       },
     });
   } catch (error) {

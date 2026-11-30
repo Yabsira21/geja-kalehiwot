@@ -27,7 +27,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { T, type Lang } from "@/lib/translations";
 
-const NAV_HREFS = ["/#events", "/#news", "/#departments", "/#shop", "/#donate"];
+const NAV_HREFS = ["/#events", "/#news", "/#connect", "/#shop", "/#donate"];
 
 type PublicNavbarProps = {
   user: {
@@ -36,7 +36,7 @@ type PublicNavbarProps = {
     image?: string | null;
   } | null;
   lang: Lang;
-  onSwitchLang: () => void;
+  onSwitchLang: (lang: Lang) => void;
 };
 
 export function PublicNavbar({ user, lang, onSwitchLang }: PublicNavbarProps) {
@@ -66,7 +66,7 @@ export function PublicNavbar({ user, lang, onSwitchLang }: PublicNavbarProps) {
   const navLinks = t.nav.map((label, i) => ({ label, href: NAV_HREFS[i] }));
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border bg-background/95 backdrop-blur">
+    <header className="sticky top-0 z-50 border-b border-border/60 bg-background/80 backdrop-blur-lg supports-backdrop-filter:bg-background/60">
       <div className="mx-auto flex h-16 max-w-[1700px] items-center gap-3 px-3 sm:h-20 sm:gap-4 sm:px-8">
         <Sheet>
           <SheetTrigger
@@ -129,15 +129,38 @@ export function PublicNavbar({ user, lang, onSwitchLang }: PublicNavbarProps) {
             ))}
           </nav>
 
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onSwitchLang}
+          <div
+            role="group"
             aria-label={t.ui.switchLang}
-            className="font-semibold"
+            className="flex items-center gap-0.5 rounded-full border border-border/60 bg-muted/50 p-0.5"
           >
-            {t.ui.langButton}
-          </Button>
+            <button
+              type="button"
+              onClick={() => onSwitchLang("en")}
+              aria-pressed={lang === "en"}
+              className={cn(
+                "rounded-full px-2.5 py-1 text-xs font-semibold transition",
+                lang === "en"
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              EN
+            </button>
+            <button
+              type="button"
+              onClick={() => onSwitchLang("am")}
+              aria-pressed={lang === "am"}
+              className={cn(
+                "rounded-full px-2.5 py-1 text-xs font-semibold transition",
+                lang === "am"
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              አማ
+            </button>
+          </div>
 
           <ThemeToggle />
 

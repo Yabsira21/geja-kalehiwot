@@ -215,3 +215,53 @@ enum NewsCategory {
   COMMUNITY
   OTHER
 }
+
+enum SermonType {
+  SERMON
+  DEVOTIONAL
+  DISCUSSION
+}
+
+enum SermonTopic {
+  FAITH
+  PRAYER
+  FAMILY
+  GRACE
+  OTHER
+}
+
+model Sermon {
+  id String @id @default(cuid())
+
+  titleEn   String
+  titleAm   String?
+  slug      String  @unique
+
+  preacher      String?
+  scripture     String?
+  descriptionEn String? @db.Text
+  descriptionAm String? @db.Text
+  duration      String?
+
+  type  SermonType  @default(SERMON)
+  topic SermonTopic @default(OTHER)
+
+  videoUrl String
+
+  // Which sermon shows in the Home "Latest sermon" section, and until when.
+  // When no row is flagged (or the flag has expired), the Home section falls
+  // back to the most recently published sermon.
+  isFeatured    Boolean   @default(false)
+  featuredUntil DateTime?
+
+  isPublished Boolean   @default(true)
+  publishedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isPublished, publishedAt])
+  @@index([isFeatured, featuredUntil])
+  @@index([type])
+  @@index([topic])
+}
